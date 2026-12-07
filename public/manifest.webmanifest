@@ -1,7 +1,7 @@
 {
-  "name": "Dynoword",
-  "short_name": "Dynoword",
-  "description": "An independent, offline-ready word processor for Windows, Mac, iPhone, iPad and Android.",
+  "name": "Templara",
+  "short_name": "Templara",
+  "description": "Document automation: fill in a short form and get a finished quote, invoice, agreement or letter. Works offline on Windows, Mac, iPhone, iPad and Android.",
   "id": "./",
   "start_url": "./",
   "scope": "./",

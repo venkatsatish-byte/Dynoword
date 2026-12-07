@@ -1,7 +1,7 @@
 {
-  "name": "dynoword",
+  "name": "templara",
   "version": "1.0.0",
-  "description": "Dynoword — a cross-platform word processor (PWA) for Windows, macOS, iOS and Android",
+  "description": "Templara — document automation: turn documents into fill-in templates (PWA for Windows, macOS, iOS and Android)",
   "scripts": {
     "dev": "vite --host",
     "build": "vite build",

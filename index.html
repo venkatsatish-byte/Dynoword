@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>Dynoword</title>
-  <meta name="description" content="Dynoword — a fast, offline-ready word processor for Windows, macOS, iPhone, iPad and Android." />
+  <title>Templara</title>
+  <meta name="description" content="Templara — turn the documents you write again and again into templates: fill in a short form, get a finished quote, invoice, agreement or letter." />
   <meta name="theme-color" content="#0d9488" media="(prefers-color-scheme: light)" />
   <meta name="theme-color" content="#111827" media="(prefers-color-scheme: dark)" />
   <link rel="manifest" href="manifest.webmanifest" />
@@ -14,7 +14,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="Dynoword" />
+  <meta name="apple-mobile-web-app-title" content="Templara" />
   <script>
     try { const t = localStorage.getItem('dw-theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
   </script>
@@ -23,7 +23,7 @@
   <div id="app">
     <!-- Title bar -->
     <header class="titlebar">
-      <div class="brand"><img src="icons/icon.svg" alt="" width="22" height="22" /><span>Dynoword</span></div>
+      <div class="brand"><img src="icons/icon.svg" alt="" width="22" height="22" /><span>Templara</span></div>
       <input id="docTitle" class="doc-title" value="Untitled document" aria-label="Document title" spellcheck="false" />
       <span id="saveState" class="save-state" aria-live="polite">Saved</span>
       <div class="titlebar-actions">
@@ -40,6 +40,7 @@
       <button class="tab file-tab" data-cmd="openHub" role="tab">File</button>
       <button class="tab active" data-tab="home" role="tab">Home</button>
       <button class="tab" data-tab="insert" role="tab">Insert</button>
+      <button class="tab" data-tab="automate" role="tab">Automate</button>
       <button class="tab" data-tab="layout" role="tab">Layout</button>
       <button class="tab" data-tab="review" role="tab">Review</button>
       <button class="tab" data-tab="view" role="tab">View</button>
@@ -230,6 +231,31 @@
             <button class="big-btn" data-cmd="style:code" title="Code block"><i data-lucide="square-code"></i><span>Code</span></button>
           </div>
           <div class="group-label">Text &amp; Symbols</div>
+        </div>
+      </div>
+
+      <!-- AUTOMATE (Templara) -->
+      <div class="panel" data-panel="automate">
+        <div class="group">
+          <div class="group-body">
+            <button class="big-btn" data-cmd="insertField" title="Insert a field to fill in, e.g. {{client_name}}"><i data-lucide="braces"></i><span>Field</span></button>
+            <button class="big-btn" data-cmd="insertCalc" title="Insert a calculation, e.g. {{= qty * price :money}}"><i data-lucide="calculator"></i><span>Calculation</span></button>
+          </div>
+          <div class="group-label">Fields</div>
+        </div>
+        <div class="group">
+          <div class="group-body">
+            <button class="big-btn" data-cmd="insertCondition" title="Show the selected text only when a condition is true"><i data-lucide="git-branch"></i><span>Show if…</span></button>
+            <button class="big-btn" data-cmd="repeatRow" title="Add a table row that repeats once per item"><i data-lucide="repeat"></i><span>Repeat row</span></button>
+          </div>
+          <div class="group-label">Logic</div>
+        </div>
+        <div class="group">
+          <div class="group-body">
+            <button class="big-btn accent" data-cmd="fillPane" data-toggle="fillPane" title="Fill in the form and create a finished document"><i data-lucide="wand-sparkles"></i><span>Fill &amp; generate</span></button>
+            <button class="big-btn" data-cmd="tagHelp" title="How templates work"><i data-lucide="circle-help"></i><span>Help</span></button>
+          </div>
+          <div class="group-label">Generate</div>
         </div>
       </div>
 
@@ -453,6 +479,11 @@
         </div>
       </aside>
 
+      <aside class="side-pane right hidden fill-pane" id="fillPane">
+        <div class="pane-head"><span>Fill &amp; generate</span><button data-cmd="fillPane"><i data-lucide="x"></i></button></div>
+        <div class="pane-body" id="fillBody"></div>
+      </aside>
+
       <aside class="side-pane right hidden" id="commentsPane">
         <div class="pane-head"><span>Comments</span><button data-cmd="showComments"><i data-lucide="x"></i></button></div>
         <div class="pane-body" id="commentList"></div>
@@ -493,6 +524,9 @@
           <p>Your browser can clear documents saved on this device, for example when space runs low. Download a backup to keep a copy somewhere safe.</p>
           <button class="primary-btn" data-cmd="backup"><i data-lucide="archive"></i> Back up now</button>
         </div>
+        <h3>Automation templates <span class="muted small">— fill in a form, get a finished document</span></h3>
+        <div class="templates" data-templates="automation"></div>
+        <h3>Documents</h3>
         <div class="templates" data-templates="doc"></div>
         <h3>Résumés &amp; cover letters <span class="muted small">— single-column layouts that pass the ATS check</span></h3>
         <div class="templates" data-templates="resume"></div>
@@ -520,8 +554,8 @@
         <h3 id="backupTitle">Back up all documents</h3>
         <p class="storage-status" id="storageStatus"></p>
         <div class="export-list" aria-labelledby="backupTitle">
-          <button data-cmd="backup"><i data-lucide="archive"></i><div><b>Download backup (.zip)</b><span id="backupHint">Every document as .docx, plus a backup file Dynoword can restore</span></div></button>
-          <button data-cmd="restoreBackup"><i data-lucide="archive-restore"></i><div><b>Restore from backup</b><span>Adds documents from a Dynoword backup. Newer copies on this device are kept.</span></div></button>
+          <button data-cmd="backup"><i data-lucide="archive"></i><div><b>Download backup (.zip)</b><span id="backupHint">Every document as .docx, plus a backup file Templara can restore</span></div></button>
+          <button data-cmd="restoreBackup"><i data-lucide="archive-restore"></i><div><b>Restore from backup</b><span>Adds documents from a Templara backup. Newer copies on this device are kept.</span></div></button>
         </div>
       </section>
       <section data-bs-panel="trash">
@@ -535,10 +569,10 @@
         <div id="accountBody" class="account-body"></div>
       </section>
       <section data-bs-panel="about">
-        <h2>About Dynoword</h2>
-        <p>An independent, open-source word processor that runs in your browser and installs like a native app.</p>
+        <h2>About Templara</h2>
+        <p>Document automation for small businesses: turn the quotes, invoices, agreements and letters you write again and again into templates, fill in a short form, and get a finished document in seconds. It is also a full word processor that runs in your browser and installs like a native app.</p>
         <ul class="about-list">
-          <li><b>Windows / Mac:</b> open in Edge or Chrome, then choose <i>Install Dynoword</i> from the address bar.</li>
+          <li><b>Windows / Mac:</b> open in Edge or Chrome, then choose <i>Install Templara</i> from the address bar.</li>
           <li><b>iPhone / iPad:</b> open in Safari, tap <i>Share</i> → <i>Add to Home Screen</i>.</li>
           <li><b>Android:</b> open in Chrome, tap <i>⋮</i> → <i>Install app</i>.</li>
           <li>Works offline. Documents are stored privately on your device, and subscribers’ documents sync to every device where they sign in. Download a backup from <i>Save a copy</i> to keep them safe.</li>
@@ -564,7 +598,7 @@
           <tr><td>Ctrl+Alt+1…3</td><td>Heading 1…3</td></tr>
           <tr><td>Ctrl+] / Ctrl+[</td><td>Bigger / smaller font</td></tr>
         </table>
-        <p class="muted small-print">Dynoword is MIT-licensed open source and is not affiliated with any other software vendor. It uses the open .docx (ECMA-376) format for compatibility. All trademarks belong to their owners.</p>
+        <p class="muted small-print">Templara is MIT-licensed open source and is not affiliated with any other software vendor. It uses the open .docx (ECMA-376) format for compatibility. All trademarks belong to their owners.</p>
       </section>
     </div>
   </div>

@@ -1,6 +1,6 @@
 // Sign-in (Firebase email links) and subscription status from the /api functions.
 // Billing is only switched on when the Firebase settings are present at build time;
-// without them Dynoword stays free to use.
+// without them Templara stays free to use.
 
 const config = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -118,7 +118,7 @@ export async function sendSignInLink(email) {
 /** Completes sign-in from the emailed link (opened directly, or pasted into an installed app). */
 export async function finishSignIn(link, email = read(EMAIL_KEY)) {
   await firebase();
-  if (!fb.isSignInWithEmailLink(auth, link)) throw new Error('That isn’t a Dynoword sign-in link. Copy the whole link from the email.');
+  if (!fb.isSignInWithEmailLink(auth, link)) throw new Error('That isn’t a Templara sign-in link. Copy the whole link from the email.');
   await fb.signInWithEmailLink(auth, email, link);
   write(EMAIL_KEY, null);
 }

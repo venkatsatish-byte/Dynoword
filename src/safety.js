@@ -42,7 +42,7 @@ export function cleanDoc(d) {
   return doc;
 }
 
-// Parses a backup file's JSON. Throws if it isn't a Dynoword backup; skips entries that aren't documents.
+// Parses a backup file's JSON. Throws if it isn't a Templara backup; skips entries that aren't documents.
 export function readBackup(text) {
   let data;
   try { data = JSON.parse(text); } catch { throw new Error('NOT_A_BACKUP'); }

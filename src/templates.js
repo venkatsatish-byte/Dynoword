@@ -10,7 +10,10 @@ const ruled = (text) => `<h2 data-border="bottom">${text}</h2>`;
  * an optional one-line description, and an html() function.
  */
 
+import { AUTOMATION_TEMPLATES } from './automation-templates.js';
+
 export const TEMPLATES = {
+  ...AUTOMATION_TEMPLATES,
   blank: { title: 'Untitled document', label: 'Blank document', group: 'doc', html: () => '<p></p>' },
 
   letter: {

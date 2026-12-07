@@ -13,7 +13,8 @@ import { CharacterCount, Placeholder } from '@tiptap/extensions';
 import { createIcons } from 'lucide';
 import { icons } from './icons.js';
 
-import { ParagraphFormat, Tab, PageBreak, Comment, Search, WordShortcuts } from './extensions.js';
+import { ParagraphFormat, Tab, PageBreak, Comment, Search, WordShortcuts, TemplateTags } from './extensions.js';
+import { setupAutomation } from './automation-ui.js';
 import { createRuler, layoutTabs, toDisplay, fromDisplay, UNIT } from './ruler.js';
 import { Pagination, measureBreaks, applyBreaks } from './pagination.js';
 import { PAGE_SIZES, MARGINS, DEFAULT_SETTINGS } from './page.js';
@@ -56,6 +57,7 @@ const state = {
   dictation: null,
 };
 // Cloud sync: 'off', 'full' or 'pull', the last result, and the sync in progress.
+let automation = null; // Templara's Fill & generate pane and Automate commands
 const sync = { mode: 'off', status: { state: 'off' }, running: null, again: false, timer: null };
 
 // ---------- Editor ----------
@@ -88,6 +90,7 @@ const editor = new Editor({
     Comment,
     Search,
     WordShortcuts,
+    TemplateTags,
   ],
   editorProps: {
     attributes: { class: 'doc-body', spellcheck: 'true', 'aria-label': 'Document' },
@@ -102,7 +105,7 @@ const editor = new Editor({
       return insertImageFiles(files);
     },
   },
-  onUpdate: () => { scheduleSave(); scheduleLayout(); refreshNav(); refreshComments(); scheduleAts(); },
+  onUpdate: () => { scheduleSave(); scheduleLayout(); refreshNav(); refreshComments(); scheduleAts(); automation?.scheduleRefresh(); },
   onSelectionUpdate: () => updateToolbar(),
   onTransaction: () => { updateToolbar(); scheduleTabs(); },
 });
@@ -334,7 +337,7 @@ const paramCommands = {
 const READ_ONLY_OK = new Set(['openHub', 'closeHub', 'print', 'share', 'copy', 'find', 'closeFind', 'findNext', 'findPrev',
   'wordCount', 'readAloud', 'zoomIn', 'zoomOut', 'zoom', 'layout', 'focus', 'toggleTheme', 'toggleRibbon', 'navPane',
   'showComments', 'atsPane', 'ruler', 'install', 'export', 'account', 'signIn', 'subscribe', 'manageBilling', 'signOut',
-  'backup', 'restoreBackup', 'syncNow', 'syncAdopt']);
+  'backup', 'restoreBackup', 'syncNow', 'syncAdopt', 'fillPane', 'showFill', 'tagHelp']);
 
 function run(cmd) {
   closeMenus();
@@ -466,6 +469,7 @@ function updateToolbar() {
       dictating: !!state.dictation,
       commentsPane: !$('#commentsPane').classList.contains('hidden'),
       atsPane: !$('#atsPane').classList.contains('hidden'),
+      fillPane: !$('#fillPane').classList.contains('hidden'),
       navPane: !$('#navPane').classList.contains('hidden'),
       printLayout: state.layout === 'print',
       webLayout: state.layout === 'web',
@@ -818,6 +822,7 @@ function togglePane(id) {
   refreshNav();
   refreshComments();
   refreshAts();
+  automation?.refresh(true);
   updateToolbar();
 }
 function showPane(id) { if (document.getElementById(id).classList.contains('hidden')) togglePane(id); }
@@ -1271,7 +1276,7 @@ function setSaveState(text) {
 }
 
 // Everything persist() stores, to tell whether anything changed since the last save.
-const docSignature = (d) => JSON.stringify([d.title, d.content, d.settings, d.jobDescription ?? '']);
+const docSignature = (d) => JSON.stringify([d.title, d.content, d.settings, d.jobDescription ?? '', d.automation ?? null]);
 
 function scheduleSave() {
   if (!state.doc) return;
@@ -1301,7 +1306,7 @@ function loadIntoEditor(doc) {
   state.doc = doc;
   doc.settings = { ...DEFAULT_SETTINGS, ...(doc.settings || {}) };
   $('#docTitle').value = doc.title;
-  document.title = `${doc.title} — Dynoword`;
+  document.title = `${doc.title} — Templara`;
   if (doc.content) migrateIndent(doc.content);
   editor.commands.setContent(doc.content || doc.html || '<p></p>', { emitUpdate: false });
   editor.commands.setSearchTerm('');
@@ -1310,6 +1315,7 @@ function loadIntoEditor(doc) {
   applySettings();
   refreshNav();
   refreshComments();
+  automation?.refresh(true);
   // A document that came from storage is saved as it is; a new one still needs its first save.
   state.savedSig = doc.updated ? docSignature({ ...doc, content: editor.getJSON() }) : null;
   setSaveState('Saved');
@@ -1320,11 +1326,33 @@ function loadIntoEditor(doc) {
 async function newDocument(template = 'blank', html, title) {
   await persist();
   const t = TEMPLATES[template] || TEMPLATES.blank;
-  const doc = { id: newId(), title: title || t.title, html: html ?? t.html(), settings: { ...DEFAULT_SETTINGS }, created: Date.now() };
+  const doc = { id: newId(), title: title || t.title, html: html ?? t.html(), settings: { ...DEFAULT_SETTINGS, ...(t.settings || {}) }, created: Date.now() };
+  if (t.automation) doc.automation = typeof t.automation === 'function' ? t.automation() : structuredClone(t.automation);
   loadIntoEditor(doc);
   delete doc.html;
   await persist();
   closeHub();
+  if (t.group === 'automation') automation?.commands.showFill();
+}
+
+// A finished document made from a template (Templara's Fill & generate).
+async function createDocument(json, title, settings) {
+  await persist();
+  const doc = { id: newId(), title, content: json, settings: { ...DEFAULT_SETTINGS, ...settings }, created: Date.now() };
+  loadIntoEditor(doc);
+  await persist();
+}
+
+async function downloadDocx(json, settings, title) {
+  try {
+    const { exportDocx } = await import('./docx-export.js');
+    const blob = new Blob([await exportDocx(json, { ...DEFAULT_SETTINGS, ...settings, title })], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+    download(blob, `${safeFilename(title)}.docx`);
+    toast(`Downloaded ${title}.docx`);
+  } catch (e) {
+    console.error(e);
+    toast('Export failed');
+  }
 }
 
 async function openDoc(id) {
@@ -1347,7 +1375,7 @@ async function openFiles(file) {
 }
 $('#fileInput').addEventListener('change', (e) => { if (e.target.files[0]) openFiles(e.target.files[0]); e.target.value = ''; });
 
-$('#docTitle').addEventListener('input', () => { document.title = `${$('#docTitle').value} — Dynoword`; scheduleSave(); });
+$('#docTitle').addEventListener('input', () => { document.title = `${$('#docTitle').value} — Templara`; scheduleSave(); });
 $('#docTitle').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); editor.commands.focus(); } });
 
 async function exportBlob(kind) {
@@ -1407,7 +1435,7 @@ function buildTemplateGallery() {
       .filter(([, t]) => t.group === grid.dataset.templates)
       .map(([key, t]) => `
         <button class="tpl" data-cmd="new:${key}" title="${escapeAttr(t.blurb || t.label)}">
-          <div class="tpl-thumb"><div class="tpl-mini doc-body">${t.html()}</div></div>
+          <div class="tpl-thumb"><div class="tpl-mini doc-body">${t.html().replace(/\{\{([\s\S]*?)\}\}/g, (m) => `<span class="tpl-tag tpl-field">${m}</span>`)}</div></div>
           <span>${escapeHtml(t.label)}</span>
           ${t.blurb ? `<small>${escapeHtml(t.blurb)}</small>` : ''}
         </button>`).join('');
@@ -1512,10 +1540,10 @@ async function refreshSafety() {
   const status = $('#storageStatus');
   status.className = `storage-status ${persisted ? 'ok' : 'warn'}`;
   status.innerHTML = persisted
-    ? '<i data-lucide="shield-check"></i><span>Your browser keeps Dynoword’s documents on this device. A backup still protects you if the device is lost or reset.</span>'
-    : '<i data-lucide="shield-alert"></i><span>Your browser may clear documents saved on this device, for example when space runs low or after a week or more without opening Dynoword. Installing Dynoword as an app helps. Download a backup regularly.</span>';
+    ? '<i data-lucide="shield-check"></i><span>Your browser keeps Templara’s documents on this device. A backup still protects you if the device is lost or reset.</span>'
+    : '<i data-lucide="shield-alert"></i><span>Your browser may clear documents saved on this device, for example when space runs low or after a week or more without opening Templara. Installing Templara as an app helps. Download a backup regularly.</span>';
   const last = lastBackup();
-  $('#backupHint').textContent = `Every document as .docx, plus a backup file Dynoword can restore. ${last
+  $('#backupHint').textContent = `Every document as .docx, plus a backup file Templara can restore. ${last
     ? `Last backup: ${new Date(last).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}.`
     : 'No backup yet.'}`;
   const docCount = (await listDocs()).length;
@@ -1540,7 +1568,7 @@ async function downloadBackup() {
       catch (e) { failed++; console.warn('No .docx copy in backup for', d.title, e); }
     }
     const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' });
-    download(blob, `Dynoword backup ${new Date().toISOString().slice(0, 10)}.zip`);
+    download(blob, `Templara backup ${new Date().toISOString().slice(0, 10)}.zip`);
     try { localStorage.setItem('dw-last-backup', String(Date.now())); } catch {}
     toast(`Backed up ${live.length} document${live.length === 1 ? '' : 's'}${failed ? ` (${failed} without a .docx copy)` : ''}`);
     refreshSafety();
@@ -1565,7 +1593,7 @@ async function restoreBackup(file) {
     backup = readBackup(text);
   } catch (e) {
     console.warn(e);
-    await dialog('Not a Dynoword backup', `<p>“${escapeHtml(file.name)}” isn’t a backup made by Dynoword. To open a single document, use <i>Open</i> instead.</p>`, { cancel: false });
+    await dialog('Not a Templara backup', `<p>“${escapeHtml(file.name)}” isn’t a backup made by Templara. To open a single document, use <i>Open</i> instead.</p>`, { cancel: false });
     return;
   }
   await persist();
@@ -1700,7 +1728,7 @@ function syncSection() {
       syncing: 'Syncing…',
       ok: `On. Your documents are kept up to date on every device where you sign in.${st.last ? ` Last synced at ${time(st.last)}.` : ''}`,
       offline: 'You’re offline. Changes are saved on this device and sync when you’re back online.',
-      error: `Couldn’t sync just now${st.error ? ` (${st.error})` : ''}. Dynoword will try again.`,
+      error: `Couldn’t sync just now${st.error ? ` (${st.error})` : ''}. Templara will try again.`,
     }[st.state] || 'On.';
     if (st.state === 'error' || st.state === 'offline') tone = 'warn';
   }
@@ -1824,12 +1852,12 @@ function renderAccount() {
   const a = state.access;
   const date = (t) => new Date(t).toLocaleDateString(undefined, { dateStyle: 'long' });
   if (!billing.BILLING_ENABLED) {
-    el.innerHTML = '<p class="muted">Dynoword is free to use here. No account is needed.</p>';
+    el.innerHTML = '<p class="muted">Templara is free to use here. No account is needed.</p>';
     return;
   }
   if (a.status === 'signedOut' || a.status === 'loading') {
     el.innerHTML = `
-      <p>Sign in to start your <b>free ${billing.TRIAL_DAYS}-day trial</b>. After that, Dynoword is <b>${billing.PRICE}</b> — cancel any time.
+      <p>Sign in to start your <b>free ${billing.TRIAL_DAYS}-day trial</b>. After that, Templara is <b>${billing.PRICE}</b> — cancel any time.
       Without a subscription your documents stay readable and you can always export them.</p>
       <form class="signin-form" id="signinForm">
         <label class="field">Email address <input type="email" name="email" required autocomplete="email" inputmode="email" placeholder="you@example.com"></label>
@@ -1963,6 +1991,16 @@ new ResizeObserver(scheduleLayout).observe($('#editor'));
 
 if (!(window.SpeechRecognition || window.webkitSpeechRecognition)) $('#dictateBtn').classList.add('hidden');
 
+// ---------- Templara: document automation ----------
+
+automation = setupAutomation({
+  editor, state, $, $$, dialog, toast, togglePane, showPane, scheduleSave, guard, escapeHtml,
+  closeDialog: () => dlg.close(),
+  icons: (root) => createIcons({ icons, root }),
+  createDocument, downloadDocx, openDoc,
+});
+Object.assign(commands, automation.commands);
+
 // ---------- Boot ----------
 
 async function boot() {
@@ -1996,7 +2034,7 @@ async function boot() {
     if (!document.hidden && state.access.signedIn) { applyAccess(await billing.refresh()); syncNow(); }
   });
 
-  // Files opened from the OS ("Open with Dynoword") on installed desktop apps.
+  // Files opened from the OS ("Open with Templara") on installed desktop apps.
   if ('launchQueue' in window) {
     window.launchQueue.setConsumer(async (params) => {
       for (const handle of params.files || []) openFiles(await handle.getFile());

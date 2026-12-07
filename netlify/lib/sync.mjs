@@ -81,7 +81,7 @@ export async function putSynced(user, bodyText, deps) {
   let body;
   try { body = JSON.parse(bodyText); } catch { throw new HttpError(400, 'Invalid request.'); }
   const doc = cleanDoc(body?.doc);
-  if (!doc) throw new HttpError(400, 'That isn’t a Dynoword document.');
+  if (!doc) throw new HttpError(400, 'That isn’t a Templara document.');
   if (body.baseRev != null && typeof body.baseRev !== 'string') throw new HttpError(400, 'Invalid request.');
   await assertCanSync(user, deps);
   return writeSynced(user, doc.id, body.baseRev, doc, deps);

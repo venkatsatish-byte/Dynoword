@@ -404,3 +404,44 @@ export const WordShortcuts = Extension.create({
     };
   },
 });
+
+// ---------- Template tags ----------
+
+// Highlights {{tags}} so a template's fields, calculations and conditions stand out while editing.
+const tagKey = new PluginKey('templateTags');
+const TAG_RE = /\{\{([\s\S]*?)\}\}/g;
+
+function tagDecorations(doc) {
+  const decos = [];
+  doc.descendants((node, pos) => {
+    if (!node.isTextblock) return true;
+    let text = '';
+    node.forEach((child) => { text += child.isText ? child.text : '￼'; });
+    if (!text.includes('{{')) return false;
+    for (const m of text.matchAll(TAG_RE)) {
+      const inner = m[1].trim();
+      const kind = /^(#if|else$|\/if$)/i.test(inner) ? 'cond'
+        : /^(#each|\/each$)/i.test(inner) ? 'repeat'
+          : /^([A-Za-z_][\w.]*\s*)?=(?!=)/.test(inner) ? 'calc' : 'field';
+      decos.push(Decoration.inline(pos + 1 + m.index, pos + 1 + m.index + m[0].length, { class: `tpl-tag tpl-${kind}` }));
+    }
+    return false;
+  });
+  return DecorationSet.create(doc, decos);
+}
+
+export const TemplateTags = Extension.create({
+  name: 'templateTags',
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        key: tagKey,
+        state: {
+          init: (_, { doc }) => tagDecorations(doc),
+          apply: (tr, old) => (tr.docChanged ? tagDecorations(tr.doc) : old),
+        },
+        props: { decorations: (state) => tagKey.getState(state) },
+      }),
+    ];
+  },
+});

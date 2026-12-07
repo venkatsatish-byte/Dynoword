@@ -350,7 +350,7 @@ export async function exportDocx(json, settings) {
   }
 
   const doc = new Document({
-    creator: 'Dynoword',
+    creator: 'Templara',
     background: settings.pageColor ? { color: toHex(settings.pageColor) } : undefined,
     title: settings.title || 'Document',
     comments: { children: conv.comments },
